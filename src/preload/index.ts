@@ -1,29 +1,29 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
+import type { AccountState, DownloadProgress } from './index.d'
 
-// Custom APIs for renderer
+function listen<T>(channel: string, callback: (value: T) => void) {
+  const handler = (_: Electron.IpcRendererEvent, value: T) => callback(value)
+  ipcRenderer.on(channel, handler)
+  return () => {
+    ipcRenderer.removeListener(channel, handler)
+  }
+}
 const api = {
-  onDownloadProgress: (callback: (data: { gameId: string; progress: number }) => void) => {
-    ipcRenderer.on('download-progress', (_event, data) => callback(data))
+  versions: {
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node
   },
-  onDownloadComplete: (callback: (gameId: string) => void) => {
-    ipcRenderer.on('download-complete', (_event, gameId) => callback(gameId))
-  },
-  onDownloadError: (callback: (data: { gameId: string; error: string }) => void) => {
-    ipcRenderer.on('download-error', (_event, data) => callback(data))
-  }
+  state: (): Promise<AccountState> => ipcRenderer.invoke('state'),
+  account: (cb: (value: AccountState) => void) => listen('account', cb),
+  logout: () => ipcRenderer.invoke('logout'),
+  version: (): Promise<string> => ipcRenderer.invoke('version'),
+  update: (cb: (status: string) => void) => listen('update', cb),
+  installUpdate: () => ipcRenderer.invoke('install-update'),
+  catalog: (tab: 'library' | 'games') => ipcRenderer.invoke('catalog', tab),
+  action: (id: string, action: 'play' | 'install', channel: string): Promise<boolean> =>
+    ipcRenderer.invoke('action', id, action, channel),
+  progress: (cb: (event: DownloadProgress) => void) => listen('progress', cb)
 }
-
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
-    contextBridge.exposeInMainWorld('api', api)
-  } catch (error) {
-    console.error(error)
-  }
-} else {
-  // @ts-ignore (define in dts)
-  window.electron = electronAPI
-  // @ts-ignore (define in dts)
-  window.api = api
-}
+contextBridge.exposeInMainWorld('api', api)
+export type LauncherAPI = typeof api

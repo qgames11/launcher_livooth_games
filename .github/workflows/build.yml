@@ -28,3 +28,22 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run build && npx electron-builder --win --publish always
+
+      - name: Publish verified Studio session update
+        if: github.ref == 'refs/tags/v1.0.20'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:GITHUB_REF_NAME
+          if ("v$((Get-Content package.json -Raw | ConvertFrom-Json).version)" -ne $tag) { throw 'Version mismatch' }
+          $files = (gh release view $tag --json assets | ConvertFrom-Json).assets
+          foreach ($name in @('latest.yml', 'Livooth-Games-Launcher-Setup.exe', 'Livooth-Games-Launcher-Setup.exe.blockmap')) {
+            $local = Get-Item -LiteralPath "dist/$name"
+            $asset = @($files | Where-Object { $_.name -eq $name })
+            if ($asset.Count -ne 1 -or $asset[0].size -ne $local.Length -or $local.Length -le 0) { throw "Missing or incomplete $name" }
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $local.FullName).Hash
+            if ($asset[0].digest -and $asset[0].digest -ne "sha256:$hash") { throw "Digest mismatch for $name" }
+          }
+          gh release edit $tag --draft=false --latest --notes "Launch from Livooth Studio to sign in again. This update replaces shared keys with one-time login codes and renewable game sessions. PC games must integrate the new launcher input to receive live events. Back Street Mini still requires a compatible game build."

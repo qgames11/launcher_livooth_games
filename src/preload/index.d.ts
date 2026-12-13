@@ -1,12 +1,12 @@
-import { ElectronAPI } from '@electron-toolkit/preload'
-
+export type AccountState = {
+  name: string
+  subscribed: boolean
+  generation: number
+  gameId: string | null
+} | null
+export type DownloadProgress = { gameId: string; progress: number }
 declare global {
   interface Window {
-    electron: ElectronAPI
-    api: {
-      onDownloadProgress: (callback: (data: { gameId: string; progress: number }) => void) => void;
-      onDownloadComplete: (callback: (gameId: string) => void) => void;
-      onDownloadError: (callback: (data: { gameId: string; error: string }) => void) => void;
-    }
+    api: import('./index').LauncherAPI
   }
 }
