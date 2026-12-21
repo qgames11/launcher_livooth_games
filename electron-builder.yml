@@ -3,6 +3,10 @@ productName: Livooth Games Launcher
 directories:
   buildResources: build
 files:
+  - '!dist/**'
+  - '!dist-*/**'
+  - '!*.log'
+  - '!tests/**'
   - '!**/.vscode/*'
   - '!src/*'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
@@ -42,5 +46,6 @@ appImage:
 npmRebuild: false
 publish:
   provider: github
+  releaseType: draft
   owner: qgames11
   repo: launcher_livooth_games

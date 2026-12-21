@@ -1,3 +1,4 @@
+import { studio } from '../../../shared/studio'
 import { useState, useEffect } from 'react'
 import Library from './Library'
 import Store from './Store'
@@ -5,6 +6,7 @@ import { LogOut, Gamepad2, ShoppingCart, RefreshCw } from 'lucide-react'
 import { Language } from '../App'
 
 interface MainLayoutProps {
+  updateMsg: string
   requestedId: string | null
   userName: string
   isSubscribed: boolean
@@ -15,6 +17,7 @@ interface MainLayoutProps {
 }
 
 export default function MainLayout({
+  updateMsg,
   requestedId,
   userName,
   isSubscribed,
@@ -24,7 +27,6 @@ export default function MainLayout({
 }: MainLayoutProps) {
   const [activeTab, setActiveTab] = useState<'store' | 'library'>('library')
   const [appVersion, setAppVersion] = useState<string>('...')
-  const [updateMsg, setUpdateMsg] = useState<string | null>(null)
   const [showUpdateModal, setShowUpdateModal] = useState(false)
 
   const isKo = language === 'ko'
@@ -37,11 +39,10 @@ export default function MainLayout({
   useEffect(() => {
     // Get version
     void window.api.version().then(setAppVersion)
-    return window.api.update((msg) => {
-      setUpdateMsg(msg)
-      if (msg === 'Update Ready!') setShowUpdateModal(true)
-    })
   }, [])
+  useEffect(() => {
+    setShowUpdateModal(updateMsg === 'Update Ready!')
+  }, [updateMsg])
 
   return (
     <div className="flex h-screen bg-gray-950 text-gray-100 overflow-hidden">
@@ -112,7 +113,7 @@ export default function MainLayout({
           {!isSubscribed ? (
             <div className="mb-4 px-2">
               <button
-                onClick={() => window.open('https://studio.livoothgames.com/#account', '_blank')}
+                onClick={() => window.open(studio.account, '_blank')}
                 className="w-full text-[11px] font-bold bg-gradient-to-r from-pink-600 to-purple-600 text-white py-2.5 rounded-lg shadow-lg shadow-purple-500/20 hover:from-pink-500 hover:to-purple-500 transition-all flex items-center justify-center gap-1.5 group"
               >
                 <span className="group-hover:rotate-12 transition-transform">👑</span>{' '}

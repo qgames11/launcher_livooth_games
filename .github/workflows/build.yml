@@ -19,18 +19,24 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Build and Release Electron app
+      - name: Verify tag and run launcher tests
+        shell: pwsh
+        run: |
+          if ("v$((Get-Content package.json -Raw | ConvertFrom-Json).version)" -ne $env:GITHUB_REF_NAME) { throw 'Version mismatch' }
+          node --test tests/session.test.cjs tests/studio.test.cjs
+
+      - name: Build and upload draft Windows release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run build && npx electron-builder --win --publish always
+        run: npm run build && npx electron-builder --win --x64 --publish always
 
-      - name: Publish verified Studio session update
-        if: github.ref == 'refs/tags/v1.0.20'
+      - name: Publish verified Studio domain update
+        if: github.ref == 'refs/tags/v1.0.21'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -38,7 +44,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $tag = $env:GITHUB_REF_NAME
           if ("v$((Get-Content package.json -Raw | ConvertFrom-Json).version)" -ne $tag) { throw 'Version mismatch' }
-          $files = (gh release view $tag --json assets | ConvertFrom-Json).assets
+          node tests/verify-release.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Windows package validation failed' }
+          $release = gh release view $tag --json assets,isDraft | ConvertFrom-Json
+          if (-not $release.isDraft) { throw 'Expected a draft release' }
+          $files = $release.assets
           foreach ($name in @('latest.yml', 'Livooth-Games-Launcher-Setup.exe', 'Livooth-Games-Launcher-Setup.exe.blockmap')) {
             $local = Get-Item -LiteralPath "dist/$name"
             $asset = @($files | Where-Object { $_.name -eq $name })
@@ -46,4 +56,4 @@ jobs:
             $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $local.FullName).Hash
             if ($asset[0].digest -and $asset[0].digest -ne "sha256:$hash") { throw "Digest mismatch for $name" }
           }
-          gh release edit $tag --draft=false --latest --notes "Launch from Livooth Studio to sign in again. This update replaces shared keys with one-time login codes and renewable game sessions. PC games must integrate the new launcher input to receive live events. Back Street Mini still requires a compatible game build."
+          gh release edit $tag --draft=false --latest --notes "Livooth Studio links now open studio.livooth.com directly. Updates download in the background and install on exit. For versions 1.0.19 and earlier, restart the launcher after updating and sign in from Studio. PC games still require compatible game builds for live events."

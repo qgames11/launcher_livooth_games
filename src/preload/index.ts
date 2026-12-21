@@ -18,6 +18,7 @@ const api = {
   account: (cb: (value: AccountState) => void) => listen('account', cb),
   logout: () => ipcRenderer.invoke('logout'),
   version: (): Promise<string> => ipcRenderer.invoke('version'),
+  updateStatus: (): Promise<string> => ipcRenderer.invoke('update-status'),
   update: (cb: (status: string) => void) => listen('update', cb),
   installUpdate: () => ipcRenderer.invoke('install-update'),
   catalog: (tab: 'library' | 'games') => ipcRenderer.invoke('catalog', tab),

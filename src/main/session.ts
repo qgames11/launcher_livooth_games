@@ -1,7 +1,6 @@
 // Privileged process only. Never put a code or token in a renderer event.
 import type { Writable } from 'node:stream'
 
-export const studio = 'https://studio.livoothgames.com/'
 export const api = 'https://livoothgames-production.up.railway.app'
 export const gameIdOK = (id: unknown): id is string =>
   typeof id === 'string' &&
@@ -22,7 +21,8 @@ export function parseLaunch(input: string) {
     u.hash ||
     (u.pathname && u.pathname !== '/') ||
     u.searchParams.getAll('code').length !== 1 ||
-    u.searchParams.has('key') ||
+    [...u.searchParams.keys()].some((name) => name !== 'code' && name !== 'gameId') ||
+    u.searchParams.getAll('gameId').length > 1 ||
     !valid(code) ||
     (u.host === 'launch' ? !gameIdOK(gameId) : gameId !== null)
   )
@@ -49,12 +49,34 @@ export function signedURL(value: string) {
 export class Denied extends Error {}
 
 export async function request(endpoint: string, session?: string, body?: object) {
+  // The deployed API names the session header X-API-Key. Only the issued lv1
+  // launcher session is allowed there. Never accept a legacy key or a URL parameter.
+  let payload: object | undefined
+  if (endpoint === 'exchange') {
+    const code = (body as { code?: unknown } | undefined)?.code
+    if (session !== undefined || !valid(code)) throw new Denied()
+    payload = { code }
+  } else {
+    if (!valid(session)) throw new Denied()
+    if (endpoint === 'sdk-session' || endpoint === 'download-url') {
+      const { gameId, tiktokId } = (body || {}) as { gameId?: unknown; tiktokId?: unknown }
+      if (!gameIdOK(gameId)) throw new Denied()
+      if (endpoint === 'sdk-session') {
+        if (typeof tiktokId !== 'string' || !/^[a-z0-9_.]{1,64}$/.test(tiktokId)) throw new Denied()
+        payload = { gameId, tiktokId }
+      } else payload = { gameId }
+    } else if (!['login', 'library', 'games'].includes(endpoint) || body !== undefined) {
+      throw new Denied()
+    }
+  }
   const response = await fetch(api + '/launcher/' + endpoint, {
     redirect: 'error',
     signal: AbortSignal.timeout(15000),
-    method: body ? 'POST' : 'GET',
+    cache: 'no-store',
+    credentials: 'omit',
+    method: payload ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', ...(session ? { 'X-API-Key': session } : {}) },
-    body: body ? JSON.stringify(body) : undefined
+    body: payload ? JSON.stringify(payload) : undefined
   })
   if ([401, 403].includes(response.status)) throw new Denied()
   if (!response.ok) throw new Error('Service unavailable')

@@ -1,3 +1,4 @@
+import { studio } from '../../../shared/studio'
 import { useState, useEffect } from 'react'
 import { ShoppingCart, ExternalLink, Search, Loader2, Gamepad2 } from 'lucide-react'
 
@@ -79,10 +80,7 @@ export default function Store({ language, isUpdatePending = false }: StoreProps)
 
   const handlePurchase = (gameId: string) => {
     // Open the browser directly to the payment page or game detail page
-    window.open(
-      `https://studio.livoothgames.com/#games/detail/${encodeURIComponent(gameId)}`,
-      '_blank'
-    )
+    window.open(studio.detail(gameId), '_blank')
   }
 
   const filteredGames = games.filter(

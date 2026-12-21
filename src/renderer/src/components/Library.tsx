@@ -1,3 +1,4 @@
+import { studio } from '../../../shared/studio'
 import { useState, useEffect } from 'react'
 
 interface Game {
@@ -257,9 +258,7 @@ export default function Library({
                         </button>
                       ) : (
                         <button
-                          onClick={() =>
-                            window.open('https://studio.livoothgames.com/#account', '_blank')
-                          }
+                          onClick={() => window.open(studio.account, '_blank')}
                           disabled={isUpdatePending}
                           className={`w-full py-2 font-bold rounded-lg shadow-lg transition-all flex items-center justify-center gap-2 group ${isUpdatePending ? 'bg-gray-800 text-gray-500 cursor-not-allowed shadow-none' : 'bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white shadow-purple-500/20'}`}
                         >

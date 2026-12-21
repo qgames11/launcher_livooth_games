@@ -1,5 +1,6 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import { configureUpdates } from './updates'
 import { autoUpdater } from 'electron-updater'
 import icon from '../../resources/icon.png?asset'
 import fs from 'node:fs'
@@ -8,8 +9,8 @@ import { spawn } from 'node:child_process'
 import { pipeline } from 'node:stream/promises'
 import axios from 'axios'
 import extract from 'extract-zip'
+import { studio, isStudioLink } from '../shared/studio'
 import {
-  studio,
   request,
   parseLaunch,
   exchange,
@@ -21,7 +22,7 @@ import {
 } from './session'
 
 let main: BrowserWindow | null = null
-let updating = false
+let gameRunning = false
 let generation = 0
 let attempt = 0
 type Account = { session: string; gameId: string | null; name: string; subscribed: boolean }
@@ -32,6 +33,11 @@ const installing = new Map<string, AbortController>()
 const send = (event: string, value: unknown) => {
   if (main && !main.isDestroyed()) main.webContents.send(event, value)
 }
+const updates = configureUpdates(
+  autoUpdater,
+  () => gameRunning || busy || installing.size > 0,
+  (message) => send('update', message)
+)
 const state = () =>
   auth ? { name: auth.name, subscribed: auth.subscribed, gameId: auth.gameId, generation } : null
 function clear() {
@@ -134,7 +140,7 @@ async function catalog(user: Account, tab: 'library' | 'games') {
     }))
 }
 async function install(user: Account, id: string) {
-  if (installing.has(id)) return false
+  if (installing.has(id) || updates.current()) return false
   const controller = new AbortController()
   installing.set(id, controller)
   let stage = ''
@@ -167,33 +173,35 @@ async function install(user: Account, id: string) {
           throw new Error()
       }
     })
-    if (auth !== user || updating || !executable(destination)) return false
+    if (auth !== user || !executable(destination)) return false
     if (fs.existsSync(target)) return !!executable(target)
     fs.renameSync(destination, target)
     return true
   } finally {
     installing.delete(id)
+    updates.notify()
     if (stage) await fs.promises.rm(stage, { recursive: true, force: true }).catch(() => {})
   }
 }
 async function perform(id: string, action: string, channel: string) {
   const user = auth
-  if (!user || updating || !gameIdOK(id) || !['play', 'install'].includes(action)) return false
+  if (!user || updates.current() || !gameIdOK(id) || !['play', 'install'].includes(action))
+    return false
   const game = (await catalog(user, 'library')).find((row) => row.id === id)
-  if (!game || auth !== user || updating) return false
+  if (!game || auth !== user || updates.current()) return false
   if (game.type === 'web' && action === 'play') {
-    await shell.openExternal(studio + '#games/play/' + encodeURIComponent(id))
+    await shell.openExternal(studio.play(id))
     return true
   }
   if (game.type !== 'pc' || (user.gameId && user.gameId !== id)) return false
   if (action === 'install') return install(user, id)
   const exe = executable(folder(id))
-  if (!exe || busy || stopPipe || typeof channel !== 'string') return false
+  if (!exe || busy || gameRunning || stopPipe || typeof channel !== 'string') return false
   busy = true
   try {
     const renew = () => grant(user.session, id, channel)
     const lease = await renew()
-    if (user !== auth || updating) return false
+    if (user !== auth) return false
     const child = spawn(exe, [], {
       cwd: dirname(exe),
       stdio: ['pipe', 'ignore', 'ignore'],
@@ -203,7 +211,7 @@ async function perform(id: string, action: string, channel: string) {
       child.once('error', () => resolve(false))
       child.once('spawn', () => resolve(true))
     })
-    if (!spawned || auth !== user || updating) {
+    if (!spawned || auth !== user) {
       child.stdin.end()
       return false
     }
@@ -212,13 +220,17 @@ async function perform(id: string, action: string, channel: string) {
         message('게임의 방송 연결이 종료되었습니다. Studio에서 인증 후 게임을 다시 실행하세요.')
     })
     stopPipe = stop
+    gameRunning = true
     child.once('close', () => {
       stop()
       if (stopPipe === stop) stopPipe = undefined
+      gameRunning = false
+      updates.notify()
     })
     return true
   } finally {
     busy = false
+    updates.notify()
   }
 }
 
@@ -238,7 +250,7 @@ function createWindow() {
   })
   main.webContents.on('will-navigate', (e) => e.preventDefault())
   main.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(studio)) void shell.openExternal(url)
+    if (isStudioLink(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
   optimizer.watchWindowShortcuts(main)
@@ -274,33 +286,22 @@ else {
       })
     }
     handle('version', () => app.getVersion())
-    handle('install-update', () => autoUpdater.quitAndInstall())
+    handle('update-status', updates.current)
+    handle('install-update', updates.install)
     handle('state', state)
     handle('logout', logout)
     handle('catalog', (tab) =>
       auth && ['games', 'library'].includes(tab) ? catalog(auth, tab) : null
     )
     handle('action', perform)
-    autoUpdater.on('update-available', () => {
-      updating = true
-      send('update', 'Update Available! Downloading...')
-    })
-    autoUpdater.on('download-progress', (p) =>
-      send('update', 'Downloading Update... ' + Math.round(p.percent) + '%')
-    )
-    autoUpdater.on('update-downloaded', () => {
-      updating = true
-      send('update', 'Update Ready!')
-    })
-    autoUpdater.on('error', () => {
-      updating = false
-      send('update', '')
-    })
     createWindow()
     const url = process.argv.find((arg) => arg.startsWith('livooth://'))
     if (url) void openLink(url)
     setInterval(checkAccount, 60000).unref()
-    if (app.isPackaged) void autoUpdater.checkForUpdatesAndNotify().catch(() => {})
+    if (app.isPackaged) {
+      void updates.check()
+      setInterval(() => void updates.check(), 6 * 60 * 60 * 1000).unref()
+    }
   })
   app.on('before-quit', logout)
   app.on('window-all-closed', () => app.quit())

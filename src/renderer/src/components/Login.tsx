@@ -1,13 +1,28 @@
+import { studio } from '../../../shared/studio'
 import React, { useState } from 'react'
-export default function Login() {
+export default function Login({ updateMsg }: { updateMsg: string }) {
   const [loading, setLoading] = useState(false)
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
-    window.open('https://studio.livoothgames.com/#games/launcher-login', '_blank')
+    window.open(studio.login, '_blank')
   }
   return (
     <div className="relative flex items-center justify-center min-h-screen bg-gray-950 text-white w-full h-full absolute inset-0 overflow-hidden">
+      {updateMsg && (
+        <div
+          role="status"
+          className="absolute right-4 top-4 z-20 rounded-xl border border-blue-400/30 bg-gray-900 px-4 py-2 text-sm text-blue-200"
+        >
+          {updateMsg === 'Update Ready!' ? (
+            <button type="button" onClick={() => void window.api.installUpdate()}>
+              Restart to install update
+            </button>
+          ) : (
+            updateMsg
+          )}
+        </div>
+      )}
       {/* Animated Background Elements */}
       <div className="absolute top-0 left-0 w-full h-full overflow-hidden -z-10 bg-gray-950 pointer-events-none">
         <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[60%] rounded-full bg-blue-600/20 blur-[120px] animate-pulse"></div>
@@ -104,12 +119,12 @@ export default function Login() {
         <div className="mt-10 text-center text-sm text-gray-500">
           Need a subscription?{' '}
           <a
-            href="https://studio.livoothgames.com/"
+            href={studio.landing}
             target="_blank"
             rel="noreferrer"
             className="text-blue-400 hover:text-blue-300 font-medium transition-colors border-b border-transparent hover:border-blue-300 ml-1"
           >
-            Visit Livooth Games
+            Visit Livooth Studio
           </a>
         </div>
       </div>
